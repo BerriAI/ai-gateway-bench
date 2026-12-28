@@ -26,6 +26,11 @@ LABELS = {
 
 
 def _panel(ax, labels: list[str], vals: list[float], keys: list[str], unit: str, title: str, log: bool = False) -> None:
+    if not vals:
+        ax.set_title(title, fontsize=11, fontweight="bold", loc="left", pad=10)
+        ax.text(0.5, 0.5, "No valid samples", ha="center", va="center", transform=ax.transAxes, color="#666")
+        ax.axis("off")
+        return
     order = sorted(range(len(vals)), key=lambda i: vals[i], reverse=True)
     o_labels = [labels[i] for i in order]
     o_vals = [vals[i] for i in order]
@@ -53,14 +58,30 @@ def _panel(ax, labels: list[str], vals: list[float], keys: list[str], unit: str,
 def main() -> None:
     with CSV_PATH.open(newline="") as f:
         rows = [r for r in csv.DictReader(f) if r["gateway"] in LABELS]
-    keys = [r["gateway"] for r in rows]
-    labels = [LABELS[k] for k in keys]
-    ttft = [float(r["p50_added_ttft_ms"]) for r in rows]
-    rss = [float(r["peak_rss_mb"]) for r in rows]
+    ttft_rows = [
+        r for r in rows
+        if r.get("available", "True") == "True" and r.get("p50_added_ttft_ms", "") != ""
+    ]
+    rss_rows = [r for r in rows if r.get("peak_rss_mb", "") != ""]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.5, 3.8))
-    _panel(ax1, labels, ttft, keys, "p50 added streaming TTFT (ms, log scale)", "Streaming /v1/messages TTFT overhead", log=True)
-    _panel(ax2, labels, rss, keys, "Peak container RSS (MiB)", "Deploy footprint: peak memory")
+    _panel(
+        ax1,
+        [LABELS[r["gateway"]] for r in ttft_rows],
+        [float(r["p50_added_ttft_ms"]) for r in ttft_rows],
+        [r["gateway"] for r in ttft_rows],
+        "p50 added streaming TTFT (ms, log scale)",
+        "Streaming /v1/messages TTFT overhead",
+        log=True,
+    )
+    _panel(
+        ax2,
+        [LABELS[r["gateway"]] for r in rss_rows],
+        [float(r["peak_rss_mb"]) for r in rss_rows],
+        [r["gateway"] for r in rss_rows],
+        "Peak container RSS (MiB)",
+        "Deploy footprint: peak memory",
+    )
     fig.suptitle("Shipped v1.115.1 /v1/messages streaming benchmark (published container images)", fontsize=13, fontweight="bold", x=0.02, ha="left")
     fig.text(
         0.02,
