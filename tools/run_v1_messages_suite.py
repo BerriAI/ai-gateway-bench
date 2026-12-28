@@ -371,9 +371,14 @@ def main() -> None:
 
             # Streaming TTFT
             ttft = _run_ttft(spec, RESULTS / f"v1115_{spec.key}_ttft.json")
+            ttft_p50 = ttft["ttft_ms"]["p50"]
+            ttft_p99 = ttft["ttft_ms"]["p99"]
+            ttft_samples = ttft["ttft_ms"].get("samples", 0 if ttft_p50 is None else ttft["count"])
+            p50_str = f"{ttft_p50:.2f}ms" if ttft_p50 is not None else "n/a"
+            p99_str = f"{ttft_p99:.2f}ms" if ttft_p99 is not None else "n/a"
             print(
-                f"  stream TTFT: p50={ttft['ttft_ms']['p50']:.2f}ms  p99={ttft['ttft_ms']['p99']:.2f}ms  "
-                f"errs={len(ttft['errors'])}",
+                f"  stream TTFT: p50={p50_str}  p99={p99_str}  "
+                f"samples={ttft_samples}/{ttft['count']}  errs={len(ttft['errors'])}",
                 flush=True,
             )
 
@@ -413,22 +418,35 @@ def main() -> None:
 
     gateways = [k for k in raw if k != "direct"]
 
+    def _ttft_valid(t: dict[str, Any]) -> bool:
+        samples = t["ttft_ms"].get("samples", 0 if t["ttft_ms"]["p50"] is None else t["count"])
+        return (
+            len(t["errors"]) == 0
+            and t["ttft_ms"]["p50"] is not None
+            and t["ttft_ms"]["p99"] is not None
+            and samples == t["count"]
+        )
+
     out_dir = RESULTS / "v1115"
     out_dir.mkdir(parents=True, exist_ok=True)
+    if not _ttft_valid(direct["ttft"]):
+        raise RuntimeError(f"Direct baseline streaming TTFT invalid: {direct['ttft']}")
     base_ttft_p50 = direct["ttft"]["ttft_ms"]["p50"]
     base_ttft_p99 = direct["ttft"]["ttft_ms"]["p99"]
 
     ttft_rows = []
     for gw in gateways:
         t = raw[gw]["ttft"]
+        valid = _ttft_valid(t)
         ttft_rows.append(
             {
                 "gateway": gw,
                 "image": raw[gw]["image"],
-                "p50_ttft_ms": round(t["ttft_ms"]["p50"], 3),
-                "p99_ttft_ms": round(t["ttft_ms"]["p99"], 3),
-                "p50_added_ttft_ms": round(t["ttft_ms"]["p50"] - base_ttft_p50, 3),
-                "p99_added_ttft_ms": round(t["ttft_ms"]["p99"] - base_ttft_p99, 3),
+                "available": str(valid),
+                "p50_ttft_ms": round(t["ttft_ms"]["p50"], 3) if valid else "",
+                "p99_ttft_ms": round(t["ttft_ms"]["p99"], 3) if valid else "",
+                "p50_added_ttft_ms": round(t["ttft_ms"]["p50"] - base_ttft_p50, 3) if valid else "",
+                "p99_added_ttft_ms": round(t["ttft_ms"]["p99"] - base_ttft_p99, 3) if valid else "",
                 "peak_rss_mb": raw[gw]["peak_rss_mb"],
                 "errors": len(t["errors"]),
             }
@@ -439,7 +457,7 @@ def main() -> None:
         [
             {
                 "gateway": r["gateway"],
-                "available": "True",
+                "available": r["available"],
                 "p50_added_ttft_ms": r["p50_added_ttft_ms"],
                 "p99_added_ttft_ms": r["p99_added_ttft_ms"],
             }
@@ -463,7 +481,7 @@ def main() -> None:
         [
             {"metric": "p50_added_latency_c16_ms", "litellm_rust": round(r_arm["sweep"][16]["latency_p50_ms"] - d_c16["latency_p50_ms"], 3), "litellm_python": round(p_arm["sweep"][16]["latency_p50_ms"] - d_c16["latency_p50_ms"], 3)},
             {"metric": "p99_added_latency_c16_ms", "litellm_rust": round(r_arm["sweep"][16]["latency_p99_ms"] - d_c16["latency_p99_ms"], 3), "litellm_python": round(p_arm["sweep"][16]["latency_p99_ms"] - d_c16["latency_p99_ms"], 3)},
-            {"metric": "streaming_ttft_p50_added_ms", "litellm_rust": round(r_arm["ttft"]["ttft_ms"]["p50"] - base_ttft_p50, 3), "litellm_python": round(p_arm["ttft"]["ttft_ms"]["p50"] - base_ttft_p50, 3)},
+            {"metric": "streaming_ttft_p50_added_ms", "litellm_rust": round(r_arm["ttft"]["ttft_ms"]["p50"] - base_ttft_p50, 3) if _ttft_valid(r_arm["ttft"]) else "", "litellm_python": round(p_arm["ttft"]["ttft_ms"]["p50"] - base_ttft_p50, 3) if _ttft_valid(p_arm["ttft"]) else ""},
             {"metric": "sustained_rps_ceiling", "litellm_rust": _eligible_ceiling_rps(r_arm), "litellm_python": _eligible_ceiling_rps(p_arm)},
             {"metric": "peak_rss_mb", "litellm_rust": r_arm["peak_rss_mb"], "litellm_python": p_arm["peak_rss_mb"]},
             {"metric": "avg_cpu_percent", "litellm_rust": r_arm["avg_cpu_percent"], "litellm_python": p_arm["avg_cpu_percent"]},
