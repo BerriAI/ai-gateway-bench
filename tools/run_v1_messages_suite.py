@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
@@ -47,8 +48,7 @@ class GatewaySpec:
     ready_url: str = ""
 
 
-def _prepare_bifrost_dir() -> Path:
-    app_dir = Path("/tmp/gwbench-bifrost")
+def _prepare_bifrost_dir(app_dir: Path) -> Path:
     app_dir.mkdir(parents=True, exist_ok=True)
     cfg = {
         "providers": {
@@ -68,8 +68,8 @@ def _prepare_bifrost_dir() -> Path:
     return app_dir
 
 
-def _specs() -> list[GatewaySpec]:
-    bifrost_dir = _prepare_bifrost_dir()
+def _specs(bifrost_dir: Path) -> list[GatewaySpec]:
+    _prepare_bifrost_dir(bifrost_dir)
     rust_cfg = str(ROOT / "gateways" / "litellm-rust" / "config.yaml")
     py_cfg = str(ROOT / "gateways" / "litellm-python" / "config.yaml")
     return [
@@ -346,67 +346,68 @@ def main() -> None:
     RESULTS.mkdir(parents=True, exist_ok=True)
     raw: dict[str, dict[str, Any]] = {}
 
-    for spec in _specs():
-        print(f"=== Benchmarking {spec.key} ({spec.image}) ===", flush=True)
-        container = _start_container(spec)
-        try:
-            # Warmup
-            _run_load_probe(spec, 8, 100, Path(f"/tmp/warmup_{spec.key}.json"))
+    with tempfile.TemporaryDirectory(prefix="gwbench-suite-bifrost-") as bifrost_tmp:
+        for spec in _specs(Path(bifrost_tmp)):
+            print(f"=== Benchmarking {spec.key} ({spec.image}) ===", flush=True)
+            container = _start_container(spec)
+            try:
+                # Warmup
+                _run_load_probe(spec, 8, 100, Path(f"/tmp/warmup_{spec.key}.json"))
 
-            # Concurrency sweep + resource sampling
-            sweep: dict[int, dict[str, Any]] = {}
-            sampler = ContainerSampler(container)
-            sampler.start()
-            for c in CONCURRENCIES:
-                out = RESULTS / f"v1115_{spec.key}_c{c}.json"
-                res = _run_load_probe(spec, c, SWEEP_COUNT, out)
-                sweep[c] = res
+                # Concurrency sweep + resource sampling
+                sweep: dict[int, dict[str, Any]] = {}
+                sampler = ContainerSampler(container)
+                sampler.start()
+                for c in CONCURRENCIES:
+                    out = RESULTS / f"v1115_{spec.key}_c{c}.json"
+                    res = _run_load_probe(spec, c, SWEEP_COUNT, out)
+                    sweep[c] = res
+                    print(
+                        f"  c={c:2d}: p50={res['latency_p50_ms']:.2f}ms  p99={res['latency_p99_ms']:.2f}ms  "
+                        f"rps={res['rps']:.1f}  errs={len(res['errors'])}",
+                        flush=True,
+                    )
+                avg_cpu_pct, peak_rss_mb = sampler.stop()
+                print(f"  resources: avg_cpu={avg_cpu_pct:.1f}%  peak_rss={peak_rss_mb:.1f} MiB", flush=True)
+
+                # Streaming TTFT
+                ttft = _run_ttft(spec, RESULTS / f"v1115_{spec.key}_ttft.json")
+                ttft_p50 = ttft["ttft_ms"]["p50"]
+                ttft_p99 = ttft["ttft_ms"]["p99"]
+                ttft_samples = ttft["ttft_ms"].get("samples", 0 if ttft_p50 is None else ttft["count"])
+                p50_str = f"{ttft_p50:.2f}ms" if ttft_p50 is not None else "n/a"
+                p99_str = f"{ttft_p99:.2f}ms" if ttft_p99 is not None else "n/a"
                 print(
-                    f"  c={c:2d}: p50={res['latency_p50_ms']:.2f}ms  p99={res['latency_p99_ms']:.2f}ms  "
-                    f"rps={res['rps']:.1f}  errs={len(res['errors'])}",
+                    f"  stream TTFT: p50={p50_str}  p99={p99_str}  "
+                    f"samples={ttft_samples}/{ttft['count']}  errs={len(ttft['errors'])}",
                     flush=True,
                 )
-            avg_cpu_pct, peak_rss_mb = sampler.stop()
-            print(f"  resources: avg_cpu={avg_cpu_pct:.1f}%  peak_rss={peak_rss_mb:.1f} MiB", flush=True)
 
-            # Streaming TTFT
-            ttft = _run_ttft(spec, RESULTS / f"v1115_{spec.key}_ttft.json")
-            ttft_p50 = ttft["ttft_ms"]["p50"]
-            ttft_p99 = ttft["ttft_ms"]["p99"]
-            ttft_samples = ttft["ttft_ms"].get("samples", 0 if ttft_p50 is None else ttft["count"])
-            p50_str = f"{ttft_p50:.2f}ms" if ttft_p50 is not None else "n/a"
-            p99_str = f"{ttft_p99:.2f}ms" if ttft_p99 is not None else "n/a"
-            print(
-                f"  stream TTFT: p50={p50_str}  p99={p99_str}  "
-                f"samples={ttft_samples}/{ttft['count']}  errs={len(ttft['errors'])}",
-                flush=True,
-            )
+                # Coding-agent 30-turn sessions (streaming + non-streaming)
+                claude_stream = _run_session(spec, "claude_code", True, RESULTS / f"v1115_{spec.key}_claude_stream.json")
+                codex_stream = _run_session(spec, "codex", True, RESULTS / f"v1115_{spec.key}_codex_stream.json")
+                claude_ns = _run_session(spec, "claude_code", False, RESULTS / f"v1115_{spec.key}_claude_ns.json")
+                codex_ns = _run_session(spec, "codex", False, RESULTS / f"v1115_{spec.key}_codex_ns.json")
+                print(
+                    f"  sessions (stream): claude={claude_stream['total_wall_time_ms']:.0f}ms "
+                    f"(bad_tools={len(claude_stream['invalid_tool_turns'])}, errs={len(claude_stream['errors'])})  "
+                    f"codex={codex_stream['total_wall_time_ms']:.0f}ms",
+                    flush=True,
+                )
 
-            # Coding-agent 30-turn sessions (streaming + non-streaming)
-            claude_stream = _run_session(spec, "claude_code", True, RESULTS / f"v1115_{spec.key}_claude_stream.json")
-            codex_stream = _run_session(spec, "codex", True, RESULTS / f"v1115_{spec.key}_codex_stream.json")
-            claude_ns = _run_session(spec, "claude_code", False, RESULTS / f"v1115_{spec.key}_claude_ns.json")
-            codex_ns = _run_session(spec, "codex", False, RESULTS / f"v1115_{spec.key}_codex_ns.json")
-            print(
-                f"  sessions (stream): claude={claude_stream['total_wall_time_ms']:.0f}ms "
-                f"(bad_tools={len(claude_stream['invalid_tool_turns'])}, errs={len(claude_stream['errors'])})  "
-                f"codex={codex_stream['total_wall_time_ms']:.0f}ms",
-                flush=True,
-            )
-
-            raw[spec.key] = {
-                "image": spec.image,
-                "sweep": sweep,
-                "avg_cpu_percent": avg_cpu_pct,
-                "peak_rss_mb": peak_rss_mb,
-                "ttft": ttft,
-                "claude_stream": claude_stream,
-                "codex_stream": codex_stream,
-                "claude_ns": claude_ns,
-                "codex_ns": codex_ns,
-            }
-        finally:
-            _stop_container(container)
+                raw[spec.key] = {
+                    "image": spec.image,
+                    "sweep": sweep,
+                    "avg_cpu_percent": avg_cpu_pct,
+                    "peak_rss_mb": peak_rss_mb,
+                    "ttft": ttft,
+                    "claude_stream": claude_stream,
+                    "codex_stream": codex_stream,
+                    "claude_ns": claude_ns,
+                    "codex_ns": codex_ns,
+                }
+            finally:
+                _stop_container(container)
 
     # Derive committed CSVs against direct baseline
     direct = raw["direct"]
