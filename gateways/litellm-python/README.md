@@ -11,4 +11,4 @@ docker run --rm --network host \
   --config /app/config.yaml --port 8102
 ```
 
-Using the same image and config as `gateways/litellm-rust` isolates the exact impact of the Rust `/v1/messages` path.
+Using the same image and config as `gateways/litellm-rust` isolates the exact impact of the Rust `/v1/messages` path. When running Locust scenarios, export `GWBENCH_API_KEY=sk-gwbench-0123456789abcdef0123456789abcdef` to match `LITELLM_MASTER_KEY`.

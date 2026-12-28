@@ -25,4 +25,4 @@ docker run --rm --network host \
   --config /app/config.yaml --port 8101
 ```
 
-`general_settings.master_key: os.environ/LITELLM_MASTER_KEY` is required so the Rust `admit` layer authenticates the master key directly and sets `x-litellm-gateway: rust`.
+`general_settings.master_key: os.environ/LITELLM_MASTER_KEY` is required so the Rust `admit` layer authenticates the master key directly and sets `x-litellm-gateway: rust`. When running Locust scenarios (which default `GWBENCH_API_KEY` to `gwbench`), export `GWBENCH_API_KEY=sk-gwbench-0123456789abcdef0123456789abcdef` so client requests match the `sk-`-prefixed master key required by `v1.115.1`.
