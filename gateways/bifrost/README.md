@@ -1,15 +1,14 @@
 # Bifrost
 
-The benchmark used Bifrost `v1.6.4` via its npx launcher. Convert
-`config.yaml` to JSON as `config.json` in an application directory, then run:
+Runs the published `maximhq/bifrost:v2.9.2` container image against the local deterministic mock on port 9000.
+
+Write `config.json` in an application directory (converted from `config.yaml`) and start Bifrost:
 
 ```bash
-npx -y @maximhq/bifrost --app-dir /tmp/gwbench-bifrost-run \
-  --host 127.0.0.1 --port 8103
+docker run --rm --network host \
+  -e APP_PORT=8103 \
+  -v /tmp/gwbench-bifrost:/app/data \
+  maximhq/bifrost:v2.9.2
 ```
 
-The Anthropic-compatible provider points at the local mock on port 9000 and is
-benchmarked through Bifrost's native `/anthropic/v1/messages` route using the
-`anthropic/mock` model name. Bifrost v1.6.4 does not mount this integration at
-the root `/v1/messages` path; the benchmark records that native-prefix
-limitation rather than using a proxy rewrite.
+Requests target Bifrost's native `/anthropic/v1/messages` route using `anthropic/mock`.

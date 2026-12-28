@@ -78,14 +78,26 @@ def stream_request(
                     if parsed is None:
                         continue
                     now = time.perf_counter()
-                    if metrics.ttft_ms is None:
+                    event_name, payload = parsed
+                    is_token_event = (
+                        event_name == "content_block_delta"
+                        or (
+                            isinstance(payload, dict)
+                            and (
+                                payload.get("type") == "content_block_delta"
+                                or bool(payload.get("choices"))
+                            )
+                        )
+                    )
+                    if metrics.ttft_ms is None and is_token_event:
                         metrics.ttft_ms = (now - started) * 1000
                         _fire(environment, f"{name}/ttft", started)
-                    elif previous is not None:
+                        previous = now
+                    elif metrics.ttft_ms is not None and is_token_event and previous is not None:
                         gap_started = previous
                         _fire(environment, f"{name}/inter_chunk", gap_started)
                         metrics.inter_chunk_ms.append((now - previous) * 1000)
-                    previous = now
+                        previous = now
                     metrics.raw_events.append(parsed)
                     if isinstance(parsed[1], dict):
                         metrics.chunks.append(parsed[1])

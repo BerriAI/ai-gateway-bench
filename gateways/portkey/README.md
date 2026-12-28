@@ -1,9 +1,9 @@
 # Portkey
 
-Run the OSS Portkey gateway with `npx -y @portkey-ai/gateway`; the current
-release listens on port 8787 by default. Send `x-portkey-provider: anthropic`
-and `x-portkey-custom-host: http://127.0.0.1:9000/v1` on `/v1/messages`
-requests. The custom host routes to the local mock's `/v1/messages` path.
-The OSS release currently returns HTTP 500 for streaming Anthropic requests;
-the session and single-call non-streaming measurements record that limitation
-instead of fabricating streaming values.
+Runs the published `portkeyai/gateway:1.15.2` container image against the local deterministic mock on port 9000:
+
+```bash
+docker run --rm --network host portkeyai/gateway:1.15.2
+```
+
+Portkey listens on port 8787 by default. Send `x-portkey-provider: anthropic`, `x-portkey-custom-host: http://127.0.0.1:9000/v1`, and `x-api-key: dummy` on `/v1/messages` requests with model `mock`.

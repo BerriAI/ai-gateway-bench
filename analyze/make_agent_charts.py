@@ -102,19 +102,20 @@ def cost_chart() -> None:
 
 def ttft_chart() -> None:
     data = {row["gateway"]: row for row in _csv("ttft_overhead.csv")}
-    keys = list(GATEWAYS)
+    keys = sorted(GATEWAYS, key=lambda key: float(data[key]["p50_added_ttft_ms"] or 1e9))
     values = [float(data[key]["p50_added_ttft_ms"] or 0) for key in keys]
     fig, ax = plt.subplots(figsize=(8, 4.5))
-    ax.bar([GATEWAYS[key] for key in keys], values, color=_colors(keys))
+    bars = ax.bar([GATEWAYS[key] for key in keys], values, color=_colors(keys))
     ax.set_ylabel("Added TTFT (ms; lower is better)")
-    ax.set_title("Streaming time-to-first-token overhead", loc="left", fontweight="bold")
+    ax.set_title("Streaming /v1/messages time-to-first-token overhead", loc="left", fontweight="bold")
     ax.tick_params(axis="x", rotation=20)
     ax.grid(axis="y", alpha=0.2)
-    for index, key in enumerate(keys):
+    for bar, key, value in zip(bars, keys, values):
         if data[key]["available"].lower() != "true":
-            reason = "no SSE streaming yet\nroute returns 502" if key == "litellm-rust" else "no SSE streaming yet\nOSS returns 500"
-            ax.text(index, 0, reason, ha="center", va="bottom", fontsize=8)
-    fig.text(0.01, 0.01, "n=100, concurrency 16; fast Rust mock baseline. Rust and Portkey are unavailable because their streaming routes return 502 and 500. Signed differences reflect measurement noise, not speedups.", fontsize=7, color="#777")
+            ax.text(bar.get_x() + bar.get_width() / 2, 0, "unavailable", ha="center", va="bottom", fontsize=8)
+        else:
+            ax.text(bar.get_x() + bar.get_width() / 2, value, f"+{value:.2f} ms", ha="center", va="bottom", fontsize=8, fontweight="bold")
+    fig.text(0.01, 0.01, "n=60, concurrency 16, shipped container images (LiteLLM v1.115.1, Bifrost v2.9.2, Portkey 1.15.2). TTFT measured at first content_block_delta against local Rust mock.", fontsize=7, color="#777")
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     fig.savefig(OUT / "ttft_overhead.png", dpi=160, bbox_inches="tight")
 

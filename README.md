@@ -8,11 +8,11 @@ Every gateway points at the same local deterministic mock, so provider latency a
 overhead = latency(client -> gateway -> mock) - latency(client -> mock directly)
 ```
 
-Gateways compared: LiteLLM (Rust), LiteLLM (Python v1), Portkey, Bifrost, and OpenRouter (hosted, real-model scenario only).
+Gateways compared: LiteLLM (Rust), LiteLLM (Python), Bifrost, Portkey, GoModel, and OpenRouter (hosted, real-model scenario only).
 
 ## Full-feature results
 
-At 50 requests per second, with every gateway on its own 4-core, 16 GiB pod and the features production gateways run turned on (virtual keys, budgets and rate limits, spend logs, Prometheus metrics, S3 request logs and header hooks; Portkey's open-source gateway has none of these):
+At 50 requests per second, with every gateway on its own 4-core, 16 GiB pod and the features production gateways run turned on (virtual keys, budgets and rate limits, spend logs, Prometheus metrics, S3 request logs and header hooks; Portkey's open-source gateway and GoModel do not implement this feature set):
 
 | Gateway | Overhead p50 (ms) | Overhead p99 (ms) | CPU (cores) | Peak memory (MiB) |
 |---|---|---|---|---|
@@ -24,6 +24,21 @@ At 50 requests per second, with every gateway on its own 4-core, 16 GiB pod and 
 ![Full-feature overhead, CPU and memory at 50 rps](analyze/better_benchmarks/headline.png)
 
 Overhead here is what the load generator observed, minus the time the mock was told to take, minus a direct-to-mock run at the same rate and percentile. The rate sweep from 10 to 100 rps, 1M-token streams, per-phase request timing and heap per open stream are in the [Better Benchmarks post](https://docs.litellm.ai/blog/better-benchmarks). The data is in [`results/better-benchmarks`](results/better-benchmarks), and how to run it is under [Full-feature lane](#full-feature-lane-kubernetes).
+
+## Shipped v1.115.1 `/v1/messages` streaming results
+
+Measured with published container images (`ghcr.io/berriai/litellm:v1.115.1`, `maximhq/bifrost:v2.9.2`, `portkeyai/gateway:1.15.2`, and `enterpilot/gomodel:0.2.15`) on one 4-vCPU / 15 GiB host (`--network host`) against the deterministic Rust mock via [`tools/run_v1_messages_suite.py`](tools/run_v1_messages_suite.py). Streaming TTFT is measured at the first `content_block_delta` event (`n=60`, concurrency 16, zero errors across all arms).
+
+| Gateway | Image | Streaming TTFT p50 added (ms) | Streaming TTFT p99 (ms) | Peak memory (MiB) |
+|---|---|---:|---:|---:|
+| LiteLLM (Rust) | `ghcr.io/berriai/litellm:v1.115.1` | +1.06 | 48.50 | 115.4 |
+| Bifrost | `maximhq/bifrost:v2.9.2` | +1.51 | 53.62 | 355.2 |
+| Portkey | `portkeyai/gateway:1.15.2` | +26.77 | 79.09 | 154.1 |
+| LiteLLM (Python) | `ghcr.io/berriai/litellm:v1.115.1` | +392.79 | 751.94 | 881.6 |
+
+![Shipped v1.115.1 /v1/messages streaming benchmark](analyze/v1115_messages_streaming.png)
+
+On the exact same `ghcr.io/berriai/litellm:v1.115.1` image, switching `/v1/messages` to the Rust path delivers 21.9x higher sustained throughput (1,464 vs 67 RPS), 87x lower p50 added latency at concurrency 16 (2.57ms vs 223.59ms), 374x lower streaming TTFT overhead (+1.06ms vs +392.79ms), and 7.6x lower peak memory (115.4 vs 881.6 MiB). Source CSVs are in [`results/v1115`](results/v1115), including GoModel (`enterpilot/gomodel:0.2.15`, +0.21ms naked passthrough TTFT with logging, usage, metrics, and auth disabled).
 
 ## Local runs (basic config)
 

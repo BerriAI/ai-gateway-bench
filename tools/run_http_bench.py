@@ -114,6 +114,7 @@ def main() -> None:
         "ttft_ms": {
             "p50": percentile(ttft, 0.50),
             "p99": percentile(ttft, 0.99),
+            "samples": len(ttft),
         },
         "inter_chunk_ms": {
             "p50": percentile(gaps, 0.50),

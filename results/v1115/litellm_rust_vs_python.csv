@@ -1,0 +1,7 @@
+metric,litellm_rust,litellm_python
+p50_added_latency_c16_ms,2.565,223.592
+p99_added_latency_c16_ms,15.818,498.019
+streaming_ttft_p50_added_ms,1.057,392.791
+sustained_rps_ceiling,1463.78,66.78
+peak_rss_mb,115.4,881.6
+avg_cpu_percent,28.572,85.322

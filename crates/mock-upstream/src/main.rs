@@ -66,6 +66,7 @@ async fn main() {
     let config = MockConfig::from_env();
     let app = Router::new()
         .route("/health", get(health))
+        .route("/v1/models", get(list_models))
         .route("/v1/messages", post(messages))
         .route("/v1/chat/completions", post(chat_completions))
         .with_state(config);
@@ -87,6 +88,17 @@ async fn main() {
 
 async fn health() -> Json<Value> {
     Json(json!({"status": "ok"}))
+}
+
+async fn list_models() -> Json<Value> {
+    Json(json!({
+        "data": [
+            {"id": "mock", "type": "model", "display_name": "Mock Upstream"}
+        ],
+        "has_more": false,
+        "first_id": "mock",
+        "last_id": "mock"
+    }))
 }
 
 fn failure_response(config: &MockConfig) -> Option<Response> {

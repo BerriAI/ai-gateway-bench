@@ -1,5 +1,5 @@
-gateway,available,p50_added_ttft_ms,p99_added_ttft_ms,gateway_p50_ttft_ms,gateway_p99_ttft_ms,direct_p50_ttft_ms,direct_p99_ttft_ms,error_count
-litellm-rust,True,0.73,0.34,43.932,49.327,43.202,48.987,0
-litellm-python,True,-15.621,9.353,27.581,58.34,43.202,48.987,0
-bifrost,True,-41.321,-9.379,1.881,39.608,43.202,48.987,0
-portkey,False,,,,,43.202,48.987,100
+gateway,available,p50_added_ttft_ms,p99_added_ttft_ms
+litellm-rust,True,1.057,-12.441
+bifrost,True,1.508,-7.322
+portkey,True,26.771,18.143
+litellm-python,True,392.791,690.992

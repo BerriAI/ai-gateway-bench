@@ -1,0 +1,6 @@
+gateway,image,p50_ttft_ms,p99_ttft_ms,p50_added_ttft_ms,p99_added_ttft_ms,peak_rss_mb,errors
+litellm-rust,ghcr.io/berriai/litellm:v1.115.1,42.733,48.504,1.057,-12.441,115.4,0
+bifrost,maximhq/bifrost:v2.9.2,43.184,53.623,1.508,-7.322,355.2,0
+gomodel,enterpilot/gomodel:0.2.15,41.888,43.728,0.212,-17.217,19.96,0
+portkey,portkeyai/gateway:1.15.2,68.447,79.088,26.771,18.143,154.1,0
+litellm-python,ghcr.io/berriai/litellm:v1.115.1,434.467,751.937,392.791,690.992,881.6,0
