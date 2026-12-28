@@ -448,6 +448,14 @@ def main() -> None:
         ],
     )
 
+    def _eligible_ceiling_rps(arm: dict[str, Any]) -> float:
+        eligible = [
+            arm["sweep"][c]["rps"]
+            for c in retained_c
+            if len(arm["sweep"][c]["errors"]) == 0 and arm["sweep"][c]["latency_p99_ms"] < 1000.0
+        ]
+        return round(max(eligible), 2) if eligible else 0.0
+
     r_arm, p_arm = raw["litellm-rust"], raw["litellm-python"]
     d_c16 = direct["sweep"][16]
     _write_csv(
@@ -456,7 +464,7 @@ def main() -> None:
             {"metric": "p50_added_latency_c16_ms", "litellm_rust": round(r_arm["sweep"][16]["latency_p50_ms"] - d_c16["latency_p50_ms"], 3), "litellm_python": round(p_arm["sweep"][16]["latency_p50_ms"] - d_c16["latency_p50_ms"], 3)},
             {"metric": "p99_added_latency_c16_ms", "litellm_rust": round(r_arm["sweep"][16]["latency_p99_ms"] - d_c16["latency_p99_ms"], 3), "litellm_python": round(p_arm["sweep"][16]["latency_p99_ms"] - d_c16["latency_p99_ms"], 3)},
             {"metric": "streaming_ttft_p50_added_ms", "litellm_rust": round(r_arm["ttft"]["ttft_ms"]["p50"] - base_ttft_p50, 3), "litellm_python": round(p_arm["ttft"]["ttft_ms"]["p50"] - base_ttft_p50, 3)},
-            {"metric": "sustained_rps_ceiling", "litellm_rust": round(r_arm["sweep"][64]["rps"], 2), "litellm_python": round(p_arm["sweep"][32]["rps"], 2)},
+            {"metric": "sustained_rps_ceiling", "litellm_rust": _eligible_ceiling_rps(r_arm), "litellm_python": _eligible_ceiling_rps(p_arm)},
             {"metric": "peak_rss_mb", "litellm_rust": r_arm["peak_rss_mb"], "litellm_python": p_arm["peak_rss_mb"]},
             {"metric": "avg_cpu_percent", "litellm_rust": r_arm["avg_cpu_percent"], "litellm_python": p_arm["avg_cpu_percent"]},
         ],
